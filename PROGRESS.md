@@ -41,6 +41,22 @@ km.
 
 ---
 
+## Sun 29 Nov 2026
+
+- **Rewrite guide (Claude Doc) on v1.1:** every number in it now matches the
+  paper (48 edits), plus a "What changed" row for v1.1 and a new day plan:
+  Data + Methods Mon 30 Nov, Results + Discussion + Introduction Tue 1 Dec,
+  Abstract and send Wed 2 Dec. Guide-only numbers recomputed: learned Tobler
+  k 2.1–2.7, peak speed 4.5 → 3.5 km/h from smooth to steppy trail; Copernicus
+  (own slope) terrain +0.9 / +1.9 vs tags +1.6 / +1.7. Imagery numbers stay
+  October's (not rerun; the paper sentence has no numbers).
+- **Two Methods numbers missed on 24 Nov, fixed:** segments scored 289,679 →
+  283,755 (`t3_harness/summary.json`), first-km shrink 0.61 → 0.60 (median
+  of `knobs.csv` beta). Added to `paper/CHANGED_NUMBERS_v1.1.md`. PDF rebuilt:
+  still 4 pages of text.
+- **Rewrite status:** not started; all five sections are still Claude's
+  drafts (files unchanged since 24 Nov).
+
 ## Tue 24 Nov 2026
 
 - **All 32 harness runs checked** (finished 23 Nov 19:08): every results

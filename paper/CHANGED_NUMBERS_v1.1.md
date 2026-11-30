@@ -60,6 +60,8 @@ been cut into pieces.
 | Eq. (1) | k0 = 2.152, s0 = 0.043 | k0 = 2.156, s0 = 0.044 (a0, a1, k1 the same) |
 | Leave one region out | 17 folds | 16 folds |
 | Regions with lidar point clouds | 15 | 14 |
+| Segments the models are scored on (grade within ±60%) | 289,679 | 283,755 (*fixed 29 Nov; missed on 24 Nov*) |
+| Shrink on the hiker's first-km pace | 0.61 | 0.60 (*fixed 29 Nov; missed on 24 Nov*) |
 
 ### Table I (unseen-region column; full table in `sections/results.tex`)
 
