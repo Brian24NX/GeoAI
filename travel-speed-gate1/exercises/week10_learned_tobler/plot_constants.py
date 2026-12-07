@@ -60,7 +60,7 @@ a2.legend(frameon=False, loc="lower left")
 for ax in (a1, a2):
     ax.spines[["top", "right"]].set_visible(False)
 fig.suptitle("What the learned Tobler model learned, in regions it never saw "
-             "(17 regions, 3 seeds averaged)", fontsize=11)
+             "(16 regions, 3 seeds averaged)", fontsize=11)
 fig.tight_layout()
 fig.savefig(HERE / "fig_constants.png", dpi=200)
 print("wrote fig_constants.png")

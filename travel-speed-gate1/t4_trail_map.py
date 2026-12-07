@@ -152,7 +152,7 @@ def main():
     for a, col, title, cmap, lim in [
             (ax[0], pc.pace_tobler, "Tobler 1993", "viridis_r", (10, 30)),
             (ax[1], pc.pace_terrain,
-             "Terrain-adjusted function\n(fitted on the other 16 regions)",
+             "Terrain-adjusted function\n(fitted on the other 15 regions)",
              "viridis_r", (10, 30)),
             (ax[2], pc.pace_terrain - pc.pace_tobler,
              "Difference: terrain minus Tobler", "RdBu_r", (-8, 8))]:

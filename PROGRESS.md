@@ -41,6 +41,28 @@ km.
 
 ---
 
+## Sun 6 Dec 2026
+
+- **CSE 5999 final deliverables (both due Fri 11 Dec, 11:59 pm), drafted by
+  Claude at Brian's request; Brian submits.** The AI use is stated in the
+  report's Sec. 6 and on the last slide.
+  - `final_report/Zhou_Final_Report.pdf`: CVPR template, 9 pages (7.5 text +
+    references), 34 references (9 from CVPR(W)/ICCV/ECCV/NeurIPS/ICLR). Built
+    from the IGARSS draft and v1.1 results, plus a pipeline diagram, a
+    per-region table (`t3_harness_terrain15m/loro_by_region.csv`), learned
+    Tobler's constants and the White Mountains pace map. The imagery rows are
+    October data (not rerun), as the table says.
+  - `final_report/Zhou_Final_Presentation.pptx` (+ PDF): 19 slides for about
+    20 minutes, following Canvas's outline, speaker notes on every slide.
+    Built by `final_report/slides_build/build_slides.js` (pptxgenjs 3.12.0,
+    installed there with Brian's OK; `node_modules` is gitignored).
+  - Figure titles fixed for 16 regions: `plot_constants.py` (learned Tobler
+    constants, redrawn on v1.1) and `t4_trail_map.py` ("other 15 regions";
+    redrawn from `wm_pieces.parquet`).
+- Plan change (3 Dec, Brian): cancel the 4 Dec meeting with Danni; go over the
+  draft on Fri 11 Dec. Canvas asks to practise the talk with the PhD mentor.
+- The IGARSS paper's rewrite in Brian's own words has not started.
+
 ## Sun 29 Nov 2026
 
 - **Rewrite guide (Claude Doc) on v1.1:** every number in it now matches the

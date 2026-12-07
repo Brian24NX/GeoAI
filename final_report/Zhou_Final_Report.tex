@@ -1,0 +1,375 @@
+% CSE 5999 Final Report -- Brian Zhou
+% IEEE CVPR template (camera-ready mode so the author is shown), as in Reports #1-#3.
+% Drafted with Claude (Anthropic), 6 Dec 2026, at Brian's request, from the
+% project's own files: the IGARSS 2027 draft (paper/, v1.1 numbers, 24 Nov),
+% Progress Report #3, PROGRESS.md, DECISIONS_LOG.md and results/. Every number
+% is from the v1.1 runs except the two imagery rows of Table 4 (October data,
+% not rerun; said in the caption). Sec. 6 states this AI use. Brian: read it
+% all before submitting; you are responsible for it.
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[pagenumbers]{cvpr}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[breaklinks,colorlinks]{hyperref}
+\usepackage[capitalize]{cleveref}
+\crefname{section}{Sec.}{Secs.}
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Tab.}{Tabs.}
+
+\def\cvprPaperID{*****}
+\def\confName{CSE 5999}
+\def\confYear{2026}
+
+\begin{document}
+
+\title{Does Remote Sensing Beat the Trail Map?\\Predicting Hiking Speed in Unseen Regions}
+
+\author{Brian Zhou\\
+Washington University in St.\ Louis\\
+{\tt\small zhou.n@wustl.edu}\\
+{\small CSE 5999 Independent Study, Fall 2026 \;$\cdot$\; Final Report \;$\cdot$\; Mentors: Danni Beaulieu, Tianyi Gao \;$\cdot$\; Advisor: Prof.\ Nathan Jacobs}
+}
+\maketitle
+
+%-----------------------------------------------------------------------------
+\begin{abstract}
+Walking-time estimates for trails still rely on Tobler's 1993 hiking function, which was fit to a handful of published numbers. I ask what corrects it in regions a model has never seen: the attributes mappers add to OpenStreetMap (OSM) trails, or terrain measured from elevation models. From public OSM GPS traces I build 284,711 walking traversals of 50\,m trail segments in 16 North American mountain regions, hold out one region at a time, and score calibrated predictive distributions with the continuous ranked probability score (CRPS). Tobler's function is 11.8\% worse than a slope curve refitted to the data. Terrain from lidar-based elevation models improves CRPS by 2.1--2.8\% in unseen regions and beats OSM tags in 14 of 16 regions; tags add only 0.2--0.8\% there, and vegetation, satellite embeddings and aerial imagery help less or not at all. A small network that predicts Tobler's constants from terrain matches boosted trees and is better calibrated. For the same hiker on the same trail, descending is 8--24\% faster than climbing, not the 42\% Tobler implies, and over whole hikes the hiker's own pace still matters most.
+\end{abstract}
+
+%-----------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+How long a walk will take matters for search and rescue, for the escape routes of wildland firefighters~\cite{campbell2017lidar}, and for the times every trail app shows. The usual starting point is Tobler's hiking function~\cite{tobler1993},
+\begin{equation}
+v = 6\exp\!\big(-3.5\,|s + 0.05|\big)\ \text{km/h},
+\label{eq:tobler}
+\end{equation}
+for slope $s$ (rise over run). It peaks at 6\,km/h on a gentle descent and is still the default in GIS software, even for planning traverses on other planets~\cite{goodwin2025application}. But it was fit to a few published figures, not to observed hikes, and it knows nothing about the trail except its slope: a smooth gravel path and a rocky staircase of the same grade get the same speed.
+
+Two kinds of information could correct it. The \emph{trail map}: OSM mappers tag difficulty (\texttt{sac\_scale}), surface, width and visibility. But tagging is uneven: in our data \texttt{sac\_scale} is on 1--96\% of walked trail, depending on the region. \emph{Remote sensing} reaches every trail, tagged or not: the USGS 3D Elevation Program has flown airborne lidar over most of the United States~\cite{sugarbaker2017status}, and satellite embeddings now summarize imagery worldwide~\cite{brown2025alphaearth}. Prior hiking-speed studies fit and test in one country, city or range~\cite{wood2023hiking,huang2026modeling,seric2022modeling}, so their test hikes come from the areas they trained on. Yet predictions matter most where nobody has recorded a hike: in the White Mountains of New Hampshire, one of our best-sampled regions, 77\% of the 3,369\,km of mapped trail has no trace in our data.
+
+So the question of this project is: \emph{in a region the model has never seen, which predicts hiking speed better, the trail map's tags or terrain measured from elevation data?} I answer it with public OSM GPS traces from 16 mountain regions of the United States and Canada. Every model predicts a full distribution of speed, not one number, and is scored with the CRPS~\cite{gneiting2007strictly} while whole regions are held out.
+
+\textbf{Contributions.} (i)~A dataset of 284,711 walking traversals of 50\,m trail segments (1,861 outings, 4,623 moving hours) with slope, OSM tags and six groups of remote-sensing covariates (\cref{sec:data}). (ii)~A transfer test that holds out whole regions, zones, half the continent, or a region together with all its hikers, and scores calibrated distributions against published hiking functions (\cref{sec:models}). (iii)~The finding that terrain from elevation data transfers ($+2.1$ to $+2.8\%$ CRPS skill over a refitted slope curve in unseen regions, ahead of tags in 14 of 16), while tags keep only part of their gain and vegetation, satellite embeddings and aerial imagery help less (\cref{sec:results}). (iv)~Two readable models: a one-input terrain-adjusted hiking function, and ``learned Tobler'', a small network that predicts Tobler's constants from terrain and matches boosted trees.
+
+%-----------------------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Hiking functions from GPS data.} Crowdsourced tracks show that Tobler's function is too fast and too peaked, and that speeds at one slope vary widely between people: Campbell \etal fit percentile curves to Strava~\cite{campbell2019crowdsourced} and AllTrails~\cite{campbell2022variability} hikes in Utah and California; their published median curve is one of my baselines. Field studies calibrate speed against slope and land cover~\cite{irmischer2018measuring} or against one person's tracks~\cite{higgins2021hiking}, and measured trail times differ a lot from the standard rules~\cite{marquezperez2017estimated}. Goodwin \etal~\cite{goodwin2025application} show that a hiking function holds only at the sampling resolution it was fitted at, which matches my finding that sparse GPS traces read slow.
+
+\textbf{Adding covariates.} Wood \etal~\cite{wood2023hiking} model 7,636 tracks in England and Wales with slope, OSM terrain classes and lidar obstruction; Huang \etal~\cite{huang2026modeling} use boosted trees on 16 factors, weather included, in Hong Kong; \v{S}eri\'{c} \etal~\cite{seric2022modeling} predict a latent walking speed from Sentinel-2 imagery in one Croatian range; HikingTTE~\cite{asako2024hikingtte} predicts a hike's arrival time from the hiker's pace on its first part. All of them test with random or cross-validated splits inside their area. \emph{I hold out whole regions instead, compare map tags with remote sensing head to head, and score calibrated distributions.} My ``personal pace'' reference follows HikingTTE's idea.
+
+\textbf{Lidar and walking.} STRIDE~\cite{campbell2024stride} predicts walking speed on and off paths from lidar slope, understory density~\cite{campbell2018understory} and ground roughness, calibrated on timed field walks; Cutler \etal~\cite{cutler2026machine} fit a random forest to the same lidar measures off trail. I use STRIDE as a baseline, as published and refitted, and compute its vegetation measures from point clouds in 14 regions.
+
+\textbf{Travel speed from overhead imagery.} The closest work in computer vision comes from my advisor's group. RasterNet~\cite{hadzic2020rasternet} (CVPR Workshops) learns free-flow road speed from aerial imagery and lidar; Workman and Jacobs~\cite{workman2020dynamic} (CVPR) learn time-dependent traffic speed from overhead imagery; Workman and Hadzic~\cite{workman2024probabilistic} (ECCV) predict full speed distributions. I bring this idea from roads and cars to trails and walking, keep the probabilistic output, and ask the question those papers could not: does it hold in a region the model never saw?
+
+\textbf{Pretrained geospatial encoders.} SatlasPretrain~\cite{bastani2023satlaspretrain} (ICCV) supplies the frozen aerial-image encoder of my trail-centred imagery test; its backbone is the Swin Transformer~\cite{liu2021swin} (ICCV). AlphaEarth Foundations~\cite{brown2025alphaearth,alphaearth2025} gives a 64-number embedding for every 10\,m pixel. In my tests both mostly recognize the \emph{place}, which helps within known regions and transfers poorly.
+
+\textbf{Learning methods.} The learned-Tobler model predicts a per-segment spread, following heteroscedastic regression~\cite{kendall2017uncertainties} (NeurIPS), and starts from a known model by initializing its output at the fitted curve, in the spirit of ControlNet's zero-initialized layers~\cite{zhang2023controlnet} (ICCV). The trees are histogram gradient boosting in the style of LightGBM~\cite{ke2017lightgbm} (NeurIPS). Holding out whole regions is a domain-generalization test; Gulrajani and Lopez-Paz~\cite{gulrajani2021lost} (ICLR) show that model selection must not peek at the test domain, so all early stopping and calibration use only training outings.
+
+%-----------------------------------------------------------------------------
+\section{Approach}
+\label{sec:approach}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=1.05cm, text width=2.25cm, fill=blue!4},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box] (a) {\textbf{1. Download}\\OSM GPS points,\\GPX files, lab crawl};
+\node[box, right=0.35cm of a] (b) {\textbf{2. Clean}\\thin to 5\,s, split\\gaps, mark stops};
+\node[box, right=0.35cm of b] (c) {\textbf{3. Map-match}\\HMM onto the\\OSM trail graph};
+\node[box, right=0.35cm of c] (d) {\textbf{4. Segment}\\50\,m pieces: speed,\\slope, tags, mode};
+\node[box, right=0.35cm of d] (e) {\textbf{5. Covariates}\\terrain, land cover,\\embeddings, lidar};
+\node[box, right=0.35cm of e] (f) {\textbf{6. Evaluate}\\hold out regions,\\score CRPS};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f} \draw[arr] (\x) -- (\y);
+\end{tikzpicture}
+\caption{The pipeline, from raw public GPS traces to scored models. Steps 1--4 build the segment dataset (\cref{sec:data}); step 5 attaches the remote-sensing and map covariates; step 6 trains every model on all but one region and scores its predicted distribution on the held-out region (\cref{sec:models}).}
+\label{fig:pipeline}
+\end{figure*}
+
+\Cref{fig:pipeline} shows the pipeline. All code is in Python (\texttt{travel-speed-gate1/} in the project repository); data processing and the evaluation runs used the McKelvey Engineering cluster (Slurm, 8 CPU cores per job).
+
+\subsection{Data}
+\label{sec:data}
+
+\textbf{Sources.} I use public GPS traces uploaded to OpenStreetMap~\cite{osm} in 16 mountain regions (\cref{fig:map}), chosen for relief, trail density and lidar coverage. They come from three places: the OSM trackpoints API, which returns the timestamped points of identifiable uploads tile by tile (5,000 per page; when a box times out it is split into quarters, down to 0.01$^\circ$); the original GPX files of identifiable uploads, which keep each device's own sampling; and our lab's crawl of 1.5 million original files from 2016--2022. Every region combines all three. A 17th region, the San Francisco Bay Area, was dropped after my mentor noticed it was built from the crawl alone; its data turned out to be mostly car logs from two accounts.
+
+\textbf{Processing.} Each recording is cleaned (repeated timestamps, steps faster than 60\,km/h), split at gaps over 5\,min and thinned to points at least 5\,s apart. A point is a stop when the point 60\,s later lies within 10\,m. Traces are map-matched to the OSM trail and road network with a hidden Markov model~\cite{newson2009hidden} (15\,m GPS noise, 60\,m search radius; 85--99\% of points matched, by region), and the matched path is cut into 50\,m segments. Each segment records its moving speed, its signed slope in the walking direction from the 5\,m USGS 3DEP grid~\cite{sugarbaker2017status} (resampled from 1\,m lidar, which covers at least 83\% of walked trail in 12 regions), the OSM tags of its way and the trace's recording interval. Duplicate uploads are removed, and traces that start within 15\,min and 1\,km of each other form one \emph{outing} (a group hike), the unit I resample so friends on the same hike are not counted twice. The travel mode is inferred per trace, anchored on trails closed to bikes and horses; against the activity labels in 334 traces' files, 92\% of labelled hikes are classed as walking.
+
+\textbf{The dataset.} The 16 regions hold 2,654 hiking traces. The walking set has 284,711 segments (14,236\,km) from 1,904 traces in 1,861 outings, 4,623 moving hours in all (\cref{tab:regions}). \Cref{tab:examples} shows what single segments look like. The uploaders are OSM mappers and enthusiasts, not a random sample of hikers. Sparse traces read slow, because straight lines between points cut corners and short stops hide between them: thinning dense walks to 30\,s between points lowers their measured speed by 11\%. The gains I report hold at every recording rate (\cref{sec:robust}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_map.png}
+\caption{The 16 regions; circle area is walking hours (1,861 outings, 4,623\,h in all). Inset: the White Mountains' 34,607 walking segments, colored by speed.}
+\label{fig:map}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrlr@{}}
+\toprule
+Region & slope & km/h & GPS s & \texttt{sac\_scale} & pitch SD \\
+\midrule
+White Mtns & $+0.250$ & 1.03 & 6 & mountain\_hiking & 0.272 \\
+Yosemite & $+0.022$ & 3.70 & 30 & -- & 0.019 \\
+Front Range & $-0.181$ & 2.47 & 15 & mountain\_hiking & 0.071 \\
+Shenandoah & $+0.047$ & 5.25 & 20 & -- & 0.027 \\
+\bottomrule
+\end{tabular}
+\caption{Four real walking segments (random draws). Slope is rise over run in the walking direction; GPS s is the recording interval; pitch SD, the spread of the segment's 5\,m grades, is the main terrain measure: a rocky White Mountains climb against smooth Yosemite trail. ``--'': tag missing.}
+\label{tab:examples}
+\end{table}
+
+\subsection{Target and covariates}
+\label{sec:covariates}
+
+I predict the distribution of $\ln v$, the log moving speed of a segment. Log speed makes effects multiplicative (``10\% slower''), so errors read as percentages. Models are scored on the 283,755 segments with grades within $\pm$60\%. The covariates come in six groups:
+\begin{enumerate}\setlength\itemsep{0pt}
+\item[(a)] \textbf{Slope} in the walking direction.
+\item[(b)] \textbf{OSM tags}: \texttt{sac\_scale}, \texttt{trail\_visibility}, \texttt{surface}, width, smoothness, \texttt{mtb:scale}, highway type and permitted modes.
+\item[(c)] \textbf{Terrain} from elevation, read every 1\,m along the segment's matched path: the spread (SD) and maximum of its 5\,m pitches, the relief around an 11\,m moving average, and the side slope, from the 5\,m grid and, where available, 1\,m lidar, which adds STRIDE's ground roughness~\cite{campbell2024stride}.
+\item[(d)] \textbf{Land cover} and tree canopy at 30\,m (NLCD 2021~\cite{dewitz2023nlcd}).
+\item[(e)] \textbf{AlphaEarth} satellite embeddings (2022) at the segment midpoint~\cite{brown2025alphaearth,alphaearth2025}.
+\item[(f)] \textbf{Lidar vegetation} in the 14 regions with point clouds: understory density (returns at 0.85--1.2\,m among those below 1.2\,m~\cite{campbell2018understory}), canopy cover and height within 3\,m of the path.
+\end{enumerate}
+As a control, \emph{hidden climbing} is the extra time Tobler's function predicts when a segment is walked as ten 5\,m pieces instead of at its average grade: it measures how much uneven grade one average slope hides.
+
+\subsection{Models}
+\label{sec:models}
+
+\textbf{Baselines.} Tobler's function, \cref{eq:tobler}; the published median curve of Campbell \etal~\cite{campbell2022variability}; and STRIDE~\cite{campbell2024stride}, as published (understory density 0, since most regions lack point clouds) and with its form refitted.
+
+\textbf{Reference: the refitted slope curve.} Every skill number is measured against Tobler's shape with a rounded, asymmetric top, refitted to the training data by robust least squares (soft-$\ell_1$ loss):
+\begin{equation}
+\ln v = a - k_\pm\Big(\sqrt{(s+s_0)^2+e^2}-e\Big),
+\label{eq:ref}
+\end{equation}
+with $k_+$ above the peak, $k_-$ below it, and $e$ rounding the top.
+
+\textbf{Additive models and trees.} Each covariate group then enters two models. The \emph{additive} model is ridge regression of the curve's residuals on one-hot bins (deciles of continuous covariates; one level per tag value plus ``missing''), with the penalty chosen on held-out training outings. The \emph{trees} are scikit-learn histogram gradient boosting on slope and the covariates (learning rate 0.05, up to 1,000 iterations, 31 leaves, at least 200 segments per leaf, early stopping after 30 rounds).
+
+\textbf{Terrain-adjusted hiking function.} For use where only an elevation model exists, I keep Tobler's form but let peak speed and slope sensitivity depend on one DEM-derived number, the steppiness $z$ (the SD of the path's 5\,m pitches divided by 0.10):
+\begin{equation}
+\ln v = a_0 + a_1 z - (k_0 + k_1 z)\,|s + s_0|,
+\label{eq:terrain}
+\end{equation}
+with $v$ in km/h. On all walking segments, $a_0 = 1.598$, $a_1 = -0.173$, $k_0 = 2.156$, $k_1 = -0.392$ and $s_0 = 0.044$: steppier trail is slower at its peak and less sensitive to grade, because it is slow everywhere.
+
+\textbf{Learned Tobler.} A small multilayer perceptron gives each segment its own constants of \cref{eq:ref}. It reads the 12 terrain covariates (19 inputs after encoding), has two hidden layers of 32 SiLU units and outputs five numbers: the peak log speed $a$, $k_+$, $k_-$, the peak position $s_0$ and a spread $\log\sigma$ (about 1.9k weights). Slope enters only through the curve, so the model stays readable: one can plot what it learned (\cref{fig:constants}). The output layer is initialized at the reference fit, so training starts from the refitted curve. It is trained on the Student-$t$ negative log-likelihood ($\nu = 5$) with Adam (learning rate $10^{-3}$, batches of 2,048), early stopping on held-out training outings (patience 5), and averaged over three seeds; all splits and seeds train in about 6 minutes on a laptop CPU.
+
+\subsection{Predictive distributions and scoring}
+\label{sec:scoring}
+
+\textbf{Distributions.} Every model predicts a point estimate plus a spread. Inside each training fold, outings are split 70/15/15 into fitting, early stopping and calibration; the spread is the empirical quantiles of the model's residuals on the calibration outings. So calibration has to transfer to the new region too. (Learned Tobler can also use its own Student-$t$ spread.)
+
+\textbf{Score.} The CRPS of a predictive distribution $F$ for an observed $y = \ln v$ is
+\begin{equation}
+\mathrm{CRPS}(F, y) = \int_{-\infty}^{\infty} \big(F(x) - \mathbb{1}\{x \ge y\}\big)^2\,dx,
+\end{equation}
+which reduces to the absolute error for a point forecast, so it is ``MAE for distributions'': it rewards a good center and an honest spread together~\cite{gneiting2007strictly}. I report \emph{skill} against the refitted slope curve, $1-\mathrm{CRPS}/\mathrm{CRPS}_{\text{slope}}$, in percent, with 95\% intervals from 2,000 bootstrap draws that resample outings (or whole regions, for unseen regions). I also report the coverage of 90\% intervals, and, over whole hikes, the median error in moving time after the first kilometre. A reference for how much is the hiker: the median residual on a hike's first kilometre, shrunk by 0.60 (fitted on calibration outings), applied to the rest.
+
+\textbf{Splits.} A segment is never separated from its hike. The tests, from easiest to hardest: 5 folds of outings (\emph{new hikes}); 5 folds of uploaders (\emph{new hikers}); 5 folds of 10\,km UTM squares (\emph{new places}); and the headline, \emph{leave one region out} (16 folds). Stricter checks hold out a whole climate zone, train on the West and test on the East (and back), or hold out a region together with every hiker who ever walked there.
+
+%-----------------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\textbf{Protocol.} \Cref{tab:regions} gives the size of each held-out test region; in each of the 16 leave-one-region-out folds, the model trains on the other 15 (about 204,000 to 281,000 segments) and is tested on the held-out one (3,559 to 80,682 segments). Pooled over unseen regions, every model's 90\% intervals cover 88--89\% of segments (as little as 81\% in the North Shore), so the calibration transfers.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Held-out region & segments & hours & Tobler & tags & terrain \\
+\midrule
+White Mountains, NH & 34,607 & 625 & $-7.6$ & $+1.3$ & $+4.6$ \\
+Adirondacks, NY & 14,454 & 261 & $-16.2$ & $+4.1$ & $+5.2$ \\
+Catskills, NY & 9,297 & 151 & $-20.4$ & $+1.2$ & $+1.7$ \\
+Green Mountains, VT & 4,271 & 77 & $-10.9$ & $-0.3$ & $+6.7$ \\
+Shenandoah, VA & 5,179 & 71 & $-7.2$ & $-0.6$ & $+2.9$ \\
+Great Smokies, TN/NC & 8,476 & 130 & $-16.0$ & $-0.9$ & $+0.2$ \\
+Pisgah, NC & 3,559 & 55 & $-18.1$ & $-2.1$ & $+1.7$ \\
+Front Range, CO & 13,620 & 204 & $-14.2$ & $-2.5$ & $+1.3$ \\
+Wasatch, UT & 9,425 & 153 & $-1.7$ & $-0.1$ & $+3.5$ \\
+Cascades, WA & 80,682 & 1295 & $-10.4$ & $+0.7$ & $+1.0$ \\
+Columbia Gorge, OR/WA & 11,049 & 156 & $-4.8$ & $+2.2$ & $+3.4$ \\
+Olympic, WA & 24,184 & 376 & $-18.4$ & $+0.8$ & $+1.7$ \\
+San Gabriel, CA & 18,567 & 324 & $-10.8$ & $+2.5$ & $+2.6$ \\
+Yosemite, CA & 14,790 & 238 & $-13.0$ & $+2.3$ & $+0.6$ \\
+Lake Tahoe, CA/NV & 17,698 & 262 & $-19.8$ & $-3.2$ & $-0.3$ \\
+North Shore, BC & 14,853 & 244 & $-10.3$ & $+2.1$ & $+2.1$ \\
+\midrule
+All 16 & 284,711 & 4,623 & $-11.8$ & $+0.8$ & $+2.1$ \\
+\bottomrule
+\end{tabular}
+\caption{The 16 test regions of leave-one-region-out: walking segments and moving hours, and CRPS skill (\%) vs the refitted slope curve when that region is held out (additive models). Terrain beats tags in 14 of 16; Yosemite loses and the North Shore ties.}
+\label{tab:regions}
+\end{table}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & New hikes & New 10 km & \textbf{Unseen region} \\
+\midrule
+Tobler 1993 & $-12.4$ & $-12.7$ & $-11.8$ \\
+Campbell 2022 & $-0.6$ & $-0.8$ & $+0.1$ \\
+STRIDE 2024 & $-16.5$ ($+0.2$) & $-17.1$ ($+0.2$) & $-16.0$ ($+0.2$) \\
+OSM tags & $+1.3$ / $+1.4$ & $+1.2$ / $+0.9$ & $+0.8$ / $+0.2$ \\
+30 m vegetation & $-0.1$ / $-0.1$ & $+0.0$ / $-0.2$ & $-0.6$ / $-1.4$ \\
+Embeddings & $+1.0$ / $+1.9$ & $+1.3$ / $+1.7$ & $+1.3$ / $+1.2$ \\
+Lidar vegetation$^\dagger$ & $+0.3$ / $+0.5$ & $+0.3$ / $+0.5$ & $+0.4$ / $+0.2$ \\
+\textbf{Terrain} & $+2.1$ / $+3.3$ & $+2.0$ / $+2.8$ & $\mathbf{+2.1}$ / $\mathbf{+2.8}$ \\
+Terrain + emb.\ + tags & $+3.2$ / $+5.0$ & $+3.6$ / $+4.9$ & $+3.4$ / $+3.7$ \\
+Eq.~(\ref{eq:terrain}), one input & $+1.1$ & $+0.9$ & $+0.7$ \\
+Learned Tobler$^\ddagger$ & $+3.2$ ($+4.0$) & $+3.0$ ($+3.6$) & $+3.0$ ($+4.0$) \\
+\bottomrule
+\end{tabular}\\[2pt]
+{\scriptsize $^\dagger$The 14 regions with lidar point clouds.
+$^\ddagger$Terrain inputs; residual-quantile spread (its own Student-$t$ spread); mean of 3 seeds.}
+\caption{Main results: CRPS skill (\%) vs the refitted slope curve, additive / trees; STRIDE as published (refitted).}
+\label{tab:skill}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_curve.png}
+\caption{(a)~Walking speed vs slope in the walking direction: median per 2\% bin (dots), middle 50\% of segments (gray), the refitted curve, Campbell \etal's median curve and Tobler's function. (b)~Speed down / speed up for the same hiker on the same trail (out-and-back pairs; 95\% intervals resample outings) and the ratio each curve implies.}
+\label{fig:curve}
+\end{figure}
+
+\subsection{Tobler's function fails everywhere}
+
+Walking speed peaks near 4.2\,km/h on level to gently descending trail, not at 6\,km/h (\cref{fig:curve}a). Tobler's function is about 20\% too fast within $\pm$10\% grade and 18\% too slow on climbs steeper than 25\%; in unseen regions it scores $-11.8\%$ (\cref{tab:skill}) and is worse than the refitted curve in all 16 (\cref{tab:regions}). Campbell \etal's published median curve ties the refit on average ($+0.1\%$) but ranges by region from $-3.6\%$ (Adirondacks) to $+3.2\%$ (Olympic).
+
+\textbf{Downhill is faster, but less than Tobler implies.} For the same hiker on the same trail (2,688 out-and-back pairs from 1,084 outings; \cref{fig:curve}b), descending is 8\% faster than climbing at 3--10\% grade and 21--24\% faster above 20\%, not the 42\% Tobler implies. The pooled refitted curve implies nearly the same ratios, so its asymmetry is not an artifact of who walks which slopes.
+
+\subsection{Main comparison: tags vs terrain}
+
+\textbf{Map tags transfer less well.} OSM tags improve on the slope curve for new hikes in known regions ($+1.3\%$ / $+1.4\%$, additive / trees). In unseen regions the additive model keeps about 60\% of that ($+0.8\%$ [0.0, 1.6]) and the trees lose most of it ($+0.2\%$ [$-1.1$, 1.3]).
+
+\textbf{Terrain transfers.} Terrain from elevation gains nearly as much in unseen regions as within them, $+2.1\%$ [1.3, 3.2] / $+2.8\%$ [1.8, 4.2]. It beats tags in 14 of 16 held-out regions (\cref{fig:skill}b, \cref{tab:regions}; 13 of 16 with trees), and on average it even beats a slope curve refitted on the held-out region's own other hikers ($+1.7\%$). Terrain minus tags is $+0.6$ to $+2.4$ points (95\% interval), above zero in every bootstrap draw. Uneven grade inside the segment, which one average slope hides, carries about half of the gain: the hidden-climbing control alone gives $+1.0\%$ / $+1.3\%$. Terrain is not a stand-in for the region (within regions it adds about 1.8 points on top of a learned offset per region) or for the hiker (it adds about 2.0 points on top of the hiker's own pace).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_skill_regions.png}
+\caption{CRPS skill vs the refitted slope curve. (a)~By model, for new hikes in known regions (light; 95\% intervals resample outings) and in regions the model never saw (dark; intervals resample regions). (b)~Each region held out: terrain vs OSM tags (additive models); terrain beats tags in 14 of 16.}
+\label{fig:skill}
+\end{figure*}
+
+\subsection{Learned Tobler}
+
+Scored with the same residual-quantile spread as the trees, learned Tobler ties them; with its own Student-$t$ spread it beats them in four of five tests (\cref{tab:skill}): in unseen regions by $+1.17$ points [0.63, 1.83], for new hikes by $+0.75$ [0.22, 1.24]; only for new hikers is it a tie ($+0.05$ [$-0.25$, 0.37]). Its 90\% intervals hold 89.4--90.0\% of segments. Because its outputs are Tobler's own constants, one can read what it learned (\cref{fig:constants}): Tobler's $k = 3.5$ is too steep; the learned $k$ stays between 2.1 and 2.7, and on the steppiest trail the peak speed falls from 4.5 to 3.5\,km/h, so hikers there are slow at every grade.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_constants.png}
+\caption{What learned Tobler predicts in regions it never saw, by tenth of steppiness (SD of the 5\,m pitches). Left: $k$ going up and down; right: peak speed (middle half of segments shaded). Dashed: Tobler's constants.}
+\label{fig:constants}
+\end{figure}
+
+\subsection{No other input transfers as well}
+
+30\,m land cover and canopy add nothing within regions and make unseen ones worse ($-0.6\%$ / $-1.4\%$). AlphaEarth embeddings help about half as much as terrain, within regions ($+1.0\%$ / $+1.9\%$) and, less reliably, in unseen ones ($+1.3\%$ [0.2, 2.9] / $+1.2\%$ [$-0.2$, 3.0]). Vegetation from the lidar point clouds adds at most $+0.25$ points to terrain, within or across the 14 regions. Terrain + tags gives $+2.6\%$ / $+3.0\%$ in unseen regions. Published STRIDE scores $-16.0\%$; refitted, $+0.2\%$.
+
+\textbf{Aerial imagery} (\cref{tab:new}, top). I tested two ways of using 0.6--1\,m NAIP aerial photos on top of terrain: Clay's precomputed embeddings of the 154\,m square around each segment (the landscape), and my own embeddings of 164,415 trail-centred 96\,m chips with the frozen SatlasPretrain encoder~\cite{bastani2023satlaspretrain} (the trail itself). Both add about one point for new hikes in known regions and nothing reliable in unseen ones, so they failed the success rule I set before running them. A hand check of 20 random trail chips explains part of it: the trail was visible in only 7; trees or shadow hid it in 10, including all 6 eastern forest chips.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Test & new hikes & unseen regions \\
+\midrule
++ imagery A (landscape)$^*$ & $+1.03$ [$+0.35$, $+1.71$] & $+0.19$ [$-0.77$, $+1.19$] \\
++ imagery B (trail chips)$^*$ & $+1.01$ [$+0.57$, $+1.44$] & $+0.16$ [$-0.24$, $+0.57$] \\
+\midrule
+terrain $-$ tags, 1\,m + 5\,m lidar & & $+1.27$ [$+0.6$, $+2.4$] \\
+terrain $-$ tags, 10\,m average & & $+1.20$ [$+0.8$, $+1.9$] \\
+terrain $-$ tags, 30\,m average & & $+0.80$ [$+0.3$, $+1.4$] \\
+terrain $-$ tags, Copernicus 30\,m & & $-0.74$ [$-1.8$, $+0.3$] \\
+\bottomrule
+\end{tabular}\\[2pt]
+{\scriptsize $^*$October data (17 regions); not rerun on the final data.}
+\caption{Extra tests (points of CRPS skill, 95\% intervals). Top: gain of terrain + imagery over terrain (trees). Bottom: terrain's lead over tags (additive) by elevation source.}
+\label{tab:new}
+\end{table}
+
+\subsection{Robustness}
+\label{sec:robust}
+
+The terrain gain holds for newer hikes (trained to 2019, tested on 2020 on: $+2.1\%$ / $+2.9\%$; tags $+0.7\%$ / $+1.1\%$), at every GPS recording rate ($+1.7\%$ to $+2.4\%$ in unseen regions, additive), and with no neighbouring region in training: with a whole zone held out, $+1.8\%$ / $+2.5\%$ (tags $+0.8\%$ / $-0.0\%$); from West to East and back, $+2.1\%$ / $+2.5\%$ (tags $+0.8\%$ / $-0.4\%$). It holds for hikers the model never saw: holding out uploaders instead of outings changes little ($+2.2\%$ / $+3.1\%$), and leaving out a region together with everyone who hiked there (0.1--8.8\% of the training data) gives $+1.9\%$ / $+2.5\%$ (tags $+0.4\%$ / $+0.2\%$).
+
+\textbf{Coarser elevation} (\cref{tab:new}, bottom). Terrain does not need fine elevation: averaged to 10\,m it keeps its whole gain in unseen regions ($+2.0\%$ / $+2.6\%$), and averaged to 30\,m it keeps $+1.7\%$ / $+2.1\%$, still above tags. It does need accurate bare-earth elevation: from the free global 30\,m Copernicus DEM~\cite{copernicusdem}, a radar surface model that sits up to 19\,m above the lidar ground in forests (the canopy), even the slope curve is 4.9\% worse, and terrain no longer beats tags.
+
+\subsection{Whole hikes and a qualitative example}
+
+\textbf{The hiker dominates.} Over 1,288 hikes in held-out regions, the median error in moving time after the first kilometre is 13.5\% for the slope curve and 13.1\% with terrain, but 9.9\% with the hiker's pace on that first kilometre and 9.3\% with both (\cref{fig:hike}). Per-segment gains of a few percent are small next to who is walking.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_hike_time.png}
+\caption{Error in predicted moving time per hike, after the first kilometre, in held-out regions (1,288 hikes). Boxes: middle half; whiskers: 5--95\%; right: median absolute error.}
+\label{fig:hike}
+\end{figure}
+
+\textbf{Example output.} \Cref{fig:wm} applies the terrain-adjusted function, \cref{eq:terrain}, fitted on the other 15 regions, to every mapped trail of the White Mountains, 77\% of which no trace in our data covers. Tobler's function gives fast paces (light) on gentle trail and very slow ones on the steepest pitches. The terrain-adjusted function is slower on most trail (red, right panel) but faster on the steepest, steppiest pitches (blue), because, as \cref{eq:terrain} says, steppy trail is slow everywhere and less sensitive to grade.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_wm_pace.png}
+\caption{Predicted pace (minutes per km, both directions averaged) on all 3,369\,km of OSM trail in the White Mountains, NH: Tobler's function (left), the terrain-adjusted function of \cref{eq:terrain} fitted on the other 15 regions (center), and their difference (right; red: terrain predicts slower).}
+\label{fig:wm}
+\end{figure*}
+
+%-----------------------------------------------------------------------------
+\section{Discussion and Conclusions}
+\label{sec:discussion}
+
+\textbf{Why tags transfer less well.} Not because tag values mean different things in different places: within the same hike, harder \texttt{sac\_scale} grades are slower in nearly every region with enough tagged trail (mountain\_hiking vs hiking $-6\%$ in 10 of 11 regions; harder grades $-11\%$, 8 of 8). Tags are mapped unevenly, but in unseen regions the additive tag model scores about the same on tagged and untagged segments; the loss is mostly in the trees ($+1.4\% \to +0.2\%$), as if they fit region-specific combinations of tags. Terrain exists on every trail, and its effect has the same sign in all 16 regions (steppiest vs smoothest fifth of segments: $-12\%$).
+
+\textbf{What terrain captures.} Uneven grade within the segment, such as rock steps and short pitches, plus difficulty beyond grade. Its additive gain is largest on descents and level trail ($+2.4$ to $+2.6\%$) and smallest on steep climbs ($+0.9\%$; trees $+3.3\%$), as if footing matters most going down. The signal is the trail's elevation profile, not micro-relief: 1\,m lidar adds little over the 5\,m grid, and STRIDE's off-path roughness and understory terms add nothing on trails.
+
+\textbf{Why imagery and embeddings transfer poorly.} They let a model recognize a \emph{place} (``this looks like the White Mountains''), which helps within known regions but not in a new range; under forest, the photo often cannot see the trail at all. Terrain describes the trail's physical shape, which slows people the same way everywhere.
+
+\textbf{Limits.} The hikers are OSM uploaders, not a random sample. Sparse traces read slow; distance along the mapped trail would raise speeds by about 1--3\%. The stop rule misses short stops: in a hand check of 20 moments a speed-based rule fit the labels better, but it barely moves the curve (White Mountains peak 4.23 $\to$ 4.13\,km/h). Terrain needs bare-earth elevation; where only a global radar DEM exists, tags may do as well. Weather~\cite{thornton2022daymet} slows hikers on hot days ($-3.5\%$ above 25$^\circ$C) and with snow cover ($-4\%$), but neither weather ($-0.2\%$) nor date and time of day improves predictions in new regions. The imagery results are from the October data.
+
+\textbf{Conclusions.} Across 16 North American regions, terrain from elevation data predicts hiking speed in regions a model has never seen better than OSM tags, which keep only part of their gain there; vegetation adds little, and satellite embeddings and aerial imagery help less. Tobler's function is too fast on gentle trail and overstates the speed-up downhill. The terrain-adjusted function, \cref{eq:terrain}, keeps part of the gain and needs only an elevation model, and learned Tobler reaches the accuracy of boosted trees while staying readable. Over a whole hike, the hiker's own pace still matters most.
+
+\textbf{Future work.} (i)~Combine the two: a model that starts from terrain and adapts to the hiker's pace as they walk. (ii)~Test a better global bare-earth DEM, so the method can work outside lidar-mapped countries. (iii)~Release the cleaned segment dataset, if the lab approves. (iv)~This work is being submitted as a four-page paper to IGARSS 2027.
+
+%-----------------------------------------------------------------------------
+\section{Statement of External Contribution}
+\label{sec:help}
+
+\textbf{People.} My PhD mentors, \textbf{Danni Beaulieu} and \textbf{Tianyi Gao}, met with me weekly, reviewed the plan and the drafts, and steered decisions: Danni noticed that the Bay Area was built from different sources than the other regions (which led to dropping it), and asked for the implementation details now in \cref{sec:models}. \textbf{Prof.\ Nathan Jacobs} is my faculty advisor; the project builds on his group's work on travel speed from overhead data, and he will present the IGARSS paper. \textbf{Jonathan Lin} (MVRL) explained the lab's OSM crawl and its older files.
+
+\textbf{AI assistance.} I used Claude (Anthropic), an AI assistant, extensively throughout the project. It wrote most of the data-processing, modeling and evaluation code, ran the downloads and cluster jobs, made the figures, drafted the IGARSS paper, and drafted this report and the final presentation slides from the project's files and results. I set the direction and made the scope decisions (the regions, dropping the Bay Area, the imagery tests, the download limits), did the hand checks (trail visibility in imagery chips, stop labels), reviewed the results and the text, and am responsible for the content.
+
+\textbf{Data and software.} GPS traces from OpenStreetMap contributors (ODbL); elevation from USGS 3DEP and Copernicus (ESA); land cover from MRLC (NLCD); weather from Daymet; embeddings from Google's AlphaEarth and Clay; NAIP imagery via Microsoft Planetary Computer; code built on NumPy, pandas, SciPy, scikit-learn, PyTorch, rasterio and pyproj. Code: \texttt{travel-speed-gate1/} in the project repository (private; available on request).
+
+{\small
+\bibliographystyle{ieee_fullname}
+\bibliography{refs}
+}
+
+\end{document}
