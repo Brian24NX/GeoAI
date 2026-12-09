@@ -54,10 +54,18 @@ km.
   SatlasPretrain added to refs.bib. The Acknowledgment now says Claude
   drafted every section and that the authors reviewed it and are
   responsible. Main text still ends on page 4 (references on 4-5).
-- Author emails still left out; they go in at the January submission build
-  (#133), with Brian's OK before any push.
+- Author emails added to the author block at Brian's request (one line
+  under the address; #133 had planned them for January). Main text still
+  ends on page 4. Brian OK'd committing them to the private repo (75761bc).
+- Slack message to Danni drafted (paper attached; asks to go over the paper
+  and the CSE 5999 slides on Friday). Brian sends it.
+- Printable talk script for the 14 Dec final presentation to Prof. Jacobs:
+  `final_report/talk_script/Dec14_Talk_Script.pdf` (2 pages: one line per
+  slide, likely questions with answers, and the IGARSS ask: read the paper
+  before ~8 Jan, still OK to present in Reykjavik?) (b8bcca0).
 - Next: Brian sends main.pdf to Danni; Friday 11 Dec they go over the paper
-  and the CSE 5999 slides; Canvas due 11 Dec 11:59 pm; talk 14 Dec.
+  and the slides; Canvas (report + slides) due 11 Dec 11:59 pm; talk Mon
+  14 Dec; IGARSS submission ~8 Jan (due ~10 Jan).
 
 ## Sun 6 Dec 2026
 
