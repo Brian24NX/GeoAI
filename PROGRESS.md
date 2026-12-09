@@ -41,6 +41,24 @@ km.
 
 ---
 
+## Tue 8 Dec 2026
+
+- **IGARSS paper: final version, no rewrite.** Brian decided to submit
+  Claude's text as it is after going over it with Danni on Friday (11 Dec),
+  instead of rewriting it in his own words. The five sentences decided in
+  November and left for the rewrite are now written in: learned Tobler
+  (Table I, last row; beats the trees by +1.2 points [0.6, 1.8] with its own
+  spread, #130), NAIP imagery (helps in known regions, not unseen ones;
+  earlier data version, #130), coarser elevation (10 m / 30 m keep the gain,
+  #131), the stop rule (#123) and Copernicus GLO-30 (#132) in Limits.
+  SatlasPretrain added to refs.bib. The Acknowledgment now says Claude
+  drafted every section and that the authors reviewed it and are
+  responsible. Main text still ends on page 4 (references on 4-5).
+- Author emails still left out; they go in at the January submission build
+  (#133), with Brian's OK before any push.
+- Next: Brian sends main.pdf to Danni; Friday 11 Dec they go over the paper
+  and the CSE 5999 slides; Canvas due 11 Dec 11:59 pm; talk 14 Dec.
+
 ## Sun 6 Dec 2026
 
 - **CSE 5999 final deliverables (both due Fri 11 Dec, 11:59 pm), drafted by
