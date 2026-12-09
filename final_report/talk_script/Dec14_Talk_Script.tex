@@ -10,32 +10,22 @@
 \pagestyle{empty}
 \begin{document}
 {\Large\bfseries Final talk to Prof.\ Jacobs, Mon 14 Dec}\\[2pt]
-About 20 minutes. Full script is in the slides' speaker notes; this is the short version.
+About 8 minutes, high level (course guidance). Full script is in the slides' speaker notes; this is the short version. Slides 10--12 are backup, only for questions.
 
 \section{The talk: one line per slide}
 \begin{enumerate}[leftmargin=2.2em]
-\item \textbf{Title:} ``My question: for a trail nobody has recorded, what predicts hiking speed better, the trail map or terrain from elevation data?''
-\item \textbf{How long will this hike take?} ``Everyone still uses Tobler's 1993 formula. It's based on a few numbers, not real hikes.''
-\item \textbf{Two ways to know more:} ``Map tags are uneven. Remote sensing covers every trail. Nobody had tested either in a new region.''
-\item \textbf{What I did:} ``285 thousand trail pieces, 16 regions, train on 15 and test on the one left out.''
-\item \textbf{Prior work:} ``Every study tests inside its own area.''
-\item \textbf{From computer vision:} ``Your group learned road speed from images. I bring that idea to hiking trails.''
-\item \textbf{Pipeline:} ``GPS traces, then clean, then match to trails, then cut into 50-meter pieces.''
-\item \textbf{Dataset:} ``16 regions, 1,861 outings, 4,600 hours of moving time.''
-\item \textbf{Inputs:} ``Six groups of inputs. Terrain is the one to watch.''
-\item \textbf{Models:} ``Tobler refitted to my data is the baseline. Learned Tobler predicts Tobler's numbers from terrain.''
-\item \textbf{The test:} ``Leave one region out, 16 times. I score the whole range of predicted speeds, not just one number.''
-\item \textbf{Tobler is too fast:} ``Real hikers peak at 4.2 km/h, not 6. Downhill is only 8 to 24 percent faster, not 42.''
-\item \textbf{Terrain transfers:} ``This is the main result. Terrain gives 2 to 3 percent in unseen regions and beats tags in 14 of 16.''
-\item \textbf{Region by region:} ``Yosemite is the one loss, and North Shore is a tie.''
-\item \textbf{What else I checked:} ``Aerial photos don't transfer, because trees hide the trail. Terrain needs good ground elevation.''
-\item \textbf{WM pace:} ``The simple formula gives a speed for every trail, even ones nobody hiked.''
-\item \textbf{Whole hikes:} ``The hiker's own pace matters most: the error drops from 13.5 to 9.3 percent.''
-\item \textbf{Takeaways:} ``Terrain transfers, tags only partly, and the person hiking matters most.''
-\item \textbf{Thank you:} ``Thanks to Danni, Tianyi, you, and Jonathan. I used Claude for much of the code and writing.''
+\item \textbf{Title} (20 s): ``My question: for a trail nobody has recorded, what predicts hiking speed better, the trail map or terrain from elevation data?''
+\item \textbf{How long will this hike take?} (1 min): ``Everyone still uses Tobler's 1993 formula: slope only, built from a few numbers, not real hikes. Map tags are uneven; remote sensing covers every trail. Which works in a region the model has never seen?''
+\item \textbf{What I did} (1 min): ``285 thousand trail pieces from public GPS hikes in 16 regions. I describe each with map tags or with terrain from lidar. Then I train on 15 regions and predict the 16th, for all 16.''
+\item \textbf{Tobler is too fast} (1 min): ``Real hikers peak at 4.2 km/h, not 6. Downhill is only 8 to 24 percent faster, not 42.''
+\item \textbf{Terrain transfers} (1.5 min): ``This is the main result. Terrain gives 2 to 3 percent in new regions and beats tags in 14 of 16. Terrain is the trail's real shape; tags depend on who mapped the area. Aerial photos don't carry over, because trees hide the trail.''
+\item \textbf{White Mountains map} (1 min): ``A simple formula gives a pace for every trail, even the 77 percent nobody in my data hiked. Red means slower than Tobler.''
+\item \textbf{Whole hikes} (1 min): ``The hiker's own pace matters most: the error drops from 13.5 to 9.3 percent.''
+\item \textbf{Takeaways} (1 min): ``Tobler is too fast; terrain works in new regions, tags much less; photos don't carry over; the hiker matters most. The paper is going to IGARSS 2027.''
+\item \textbf{Thank you} (20 s): ``Thanks to Danni, Tianyi, Prof.\ Jacobs and Jonathan. I used Claude for much of the code and writing.''
 \end{enumerate}
 
-\section{Questions he might ask}
+\section{Questions you might get}
 \begin{itemize}[leftmargin=1.2em]
 \item \textbf{Why does terrain transfer but tags don't?}\\
 ``Terrain is the trail's real shape, and steep, rocky trail slows people the same way everywhere. Tags depend on who mapped the area, so some regions have them and some don't.''
@@ -52,8 +42,8 @@ About 20 minutes. Full script is in the slides' speaker notes; this is the short
 \end{itemize}
 
 \section{At the end: the IGARSS paper}
-``The IGARSS paper is finished. I sent it to Danni, and I plan to submit around January 8. Could you read it before then? And are you still okay presenting it in Reykjav\'{\i}k?''
+(Say this to Prof.\ Jacobs after the talk, not in the 8 minutes.) ``The IGARSS paper is finished. I sent it to Danni, and I plan to submit around January 8. Could you read it before then? And are you still okay presenting it in Reykjav\'{\i}k?''
 
 \section{Before the talk}
-Practise once with a timer. If you come in well under 15 minutes, slow down on slides 12 to 17. That's where the results are.
+Practise once with a timer and aim for 8 minutes. If you run long, say less on slides 2 and 3; the results (slides 4 to 7) matter most. If someone asks a detail question, the backup slides have region by region (10), other checks (11) and the models (12).
 \end{document}

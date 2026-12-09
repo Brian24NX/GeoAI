@@ -63,6 +63,13 @@ km.
   `final_report/talk_script/Dec14_Talk_Script.pdf` (2 pages: one line per
   slide, likely questions with answers, and the IGARSS ask: read the paper
   before ~8 Jan, still OK to present in Reykjavik?) (b8bcca0).
+- Final presentation cut to ~8 minutes after the course's Slack guidance
+  (about 8 min, high level, easy to follow; be ready for high-level
+  questions): 9 main slides (title, problem, what I did, Tobler, main
+  result, White Mountains map, whole hikes, takeaways, thanks) + 3 backup
+  slides (region by region, other checks, models). Speaker notes ~690
+  words. The 19-slide version is in git history (b8bcca0). Talk script PDF
+  rewritten to match.
 - Next: Brian sends main.pdf to Danni; Friday 11 Dec they go over the paper
   and the slides; Canvas (report + slides) due 11 Dec 11:59 pm; talk Mon
   14 Dec; IGARSS submission ~8 Jan (due ~10 Jan).
