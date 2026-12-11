@@ -41,6 +41,20 @@ km.
 
 ---
 
+## Fri 11 Dec 2026
+
+- Practice meeting with Danni (paper + final slides). Her slide notes:
+  name the embeddings, and show how the models work right after the data,
+  as a nicer flowchart.
+- Slides updated: new slide 4 "How it works: inputs, models, score" (native
+  flowchart: six input groups per 50 m piece -> reference curve / additive
+  + trees / learned Tobler (terrain -> small network -> Tobler's constants)
+  -> range of speeds -> CRPS on the 16th region). Slide 6 now says
+  "AlphaEarth embeddings" with a one-line note (Google's satellite
+  embeddings, 64 numbers per 10 m pixel). 10 main + 3 backup slides
+  (~8-9 min). Talk script PDF updated to match.
+- Next: Canvas (report + slides) due tonight 11:59 pm; talk Mon 14 Dec.
+
 ## Tue 8 Dec 2026
 
 - **IGARSS paper: final version, no rewrite.** Brian decided to submit
