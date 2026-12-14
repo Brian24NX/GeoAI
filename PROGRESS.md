@@ -41,6 +41,15 @@ km.
 
 ---
 
+## Sun 13 Dec 2026
+
+- Prompter for Monday's talk (MVRL Mentored Students Presentation, Mon 14 Dec,
+  4:00-5:00 pm, McKelvey 1037; five presenters): `final_report/talk_script/
+  MVRL_Prompter_2026-12-14.md` + phone PDF (8 pages) and letter PDF (4 pages).
+  Slide-by-slide script from the deck's speaker notes (~810 words, 8-9 min),
+  timings, likely questions (incl. CRPS and the stop rule, from the report),
+  the IGARSS ask to Prof. Jacobs, and Monday's logistics (Li call at 3:00).
+
 ## Fri 11 Dec 2026
 
 - Practice meeting with Danni (paper + final slides). Her slide notes:
