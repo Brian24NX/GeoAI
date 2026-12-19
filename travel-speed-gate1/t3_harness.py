@@ -26,6 +26,14 @@ when T2's covariates exist):
   tobler_refit   Tobler's tent shape, refitted (= the T1 slope fit)
   slope_curve    our rounded-top asymmetric curve (t1_findings
                  smooth_asym), refitted: the slope-only baseline
+  slope_curve_pw (with --pieces) the same curve applied to every 5 m piece
+                 of the segment (t2_pieces5m.py), piece times summed:
+                 slope handled as finely as Campbell et al. 2022 (slope at
+                 every GPS point). Fitted on the summed times; the pieces
+                 are shifted so their mean grade is the segment's slope, so
+                 only the grade's variation within the segment differs.
+                 Comparison 1 of Danni's positioning doc (18 Dec 2026):
+                 --baseline slope_curve_pw scores every arm against it
   lorentz_refit  a Lorentz-shaped curve (Campbell et al.), refitted
   lin_tags       the slope curve + additive offsets per OSM tag value
                  (ridge, penalty picked on held-out outings): the
@@ -91,6 +99,8 @@ Run (cluster, 8 CPUs; after t1_combine.py):  python t3_harness.py
      (python t3_harness.py --quick: 15% of outings, a smoke test)
 T2 covariates: --covariates file.parquet ... (segment_id + numeric
 columns) adds the remote-sensing arms lin_rs, lin_both, gbm_rs, gbm_both.
+5 m pieces: --pieces data/t2/pieces5m_*.parquet adds slope_curve_pw;
+--baseline slope_curve_pw makes it the reference of every skill number.
 Pilot in one region: --regions wm --splits outing5 block5 --out <dir>
 """
 
@@ -281,6 +291,47 @@ def terrain_curve(s, z, a0, a1, k0, k1, s0):
     return a0 + a1 * z - (k0 + k1 * z) * np.abs(s + s0)
 
 
+def pw_curve(p, G, Wt):
+    """ln km/h of a segment walked as pieces: the slope curve at each
+    piece's grade G, the piece times (length share Wt / speed) summed."""
+    t = np.exp(-tf.FORMS["smooth_asym"][0](p, G))
+    return -np.log((Wt * t).sum(axis=1))
+
+
+def load_pieces(w, files):
+    """Grades and length shares of each segment's 5 m pieces
+    (t2_pieces5m.py), shifted so the length-weighted mean grade equals the
+    segment's slope; a segment without pieces is one piece at its slope."""
+    pc = pd.concat([pd.read_parquet(f).assign(
+        region=Path(f).stem.rsplit("_", 1)[-1]) for f in files],
+        ignore_index=True)
+    k = max(int(c[1:]) for c in pc.columns if re.fullmatch(r"g\d\d", c)) + 1
+    gc, lc = [f"g{j:02d}" for j in range(k)], [f"l{j:02d}" for j in range(k)]
+    pc = pc.reindex(columns=["region", "segment_id", *gc, *lc])
+    m = w[["region", "segment_id"]].merge(pc, on=["region", "segment_id"],
+                                          how="left")
+    G = np.array(m[gc], dtype=float)
+    Ln = np.nan_to_num(np.array(m[lc], dtype=float))
+    G[Ln == 0] = 0.0
+    tot = Ln.sum(axis=1)
+    has = tot > 0
+    Wt = np.zeros_like(Ln)
+    Wt[has] = Ln[has] / tot[has, None]
+    s = w.slope.to_numpy()
+    gbar = (Wt * G).sum(axis=1)
+    G = np.where(Wt > 0, G - gbar[:, None] + s[:, None], 0.0)
+    G[~has, 0], Wt[~has, 0] = s[~has], 1.0
+    G = np.clip(G, -1.0, 1.0)
+    r = np.corrcoef(gbar[has], s[has])[0, 1]
+    sd = np.sqrt((Wt * (G - s[:, None]) ** 2).sum(axis=1))
+    print(f"5 m pieces for {has.mean():.1%} of segments (T1's one slope "
+          f"elsewhere); r of their mean grade with T1's slope {r:.3f}, "
+          f"median shift {np.median(np.abs(gbar[has] - s[has])):.4f}; "
+          f"grade SD within a segment median {np.median(sd[has]):.3f}",
+          flush=True)
+    return G, Wt
+
+
 def stride(s, rgh, a, b, c, e, d=0.0, dns=0.0):
     """ln km/h of the STRIDE form, slope s as rise/run, roughness rgh in m,
     understory density dns (share of returns at 0.85-1.20 m)."""
@@ -357,6 +408,14 @@ class Arm:
                                      dns=dns[both]) - y[both],
                     x0=x0, loss="soft_l1", f_scale=0.3, bounds=(lo, hi))
                 self.p = tuple(res.x)
+        elif self.kind == "pw":
+            from scipy.optimize import least_squares
+            G, Wt = self.blocks["pw_g"], self.blocks["pw_w"]
+            both = np.r_[fit, stop]
+            p0 = tf.fit_form("smooth_asym", s[both], y[both])
+            self.p = least_squares(
+                lambda q: pw_curve(q, G[both], Wt[both]) - y[both], p0,
+                loss="soft_l1", f_scale=0.3).x
         elif self.kind == "tcurve":
             from scipy.optimize import least_squares
             z, both = self.blocks["steppy"], np.r_[fit, stop]
@@ -408,6 +467,9 @@ class Arm:
         if self.kind == "tcurve":
             return terrain_curve(s[idx], self.blocks["steppy"][idx],
                                  *self.p)
+        if self.kind == "pw":
+            return pw_curve(self.p, self.blocks["pw_g"][idx],
+                            self.blocks["pw_w"][idx])
         if self.kind == "form":
             return tf.FORMS[self.spec][0](self.p, s[idx])
         if self.kind == "lin":
@@ -628,7 +690,7 @@ def personal_flags(w):
 
 # ---------------------------------------------------------------- main
 def main():
-    global OUT
+    global OUT, BASELINE
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--figure", action="store_true",
@@ -646,6 +708,12 @@ def main():
                          "instead of T1's 5 m slope, e.g. slope_30m: what a "
                          "coarser DEM gives (t2_terrain_coarse.py, #131). "
                          "The segments and the slope subsets stay T1's")
+    ap.add_argument("--pieces", nargs="*", default=[],
+                    help="t2_pieces5m.py tables: adds slope_curve_pw, the "
+                         "slope curve applied to every 5 m piece")
+    ap.add_argument("--baseline", default="slope_curve",
+                    help="the arm every skill number is relative to, e.g. "
+                         "slope_curve_pw (Comparison 1)")
     ap.add_argument("--hetero", action="store_true",
                     help="add +het arms: a spread that depends on the "
                          "segment (slope, tags, remote sensing)")
@@ -661,6 +729,9 @@ def main():
     ap.add_argument("--out", help="output folder (default results/t3_harness)")
     args = ap.parse_args()
     quick, splits = args.quick, args.splits
+    BASELINE = args.baseline
+    if BASELINE == "slope_curve_pw" and not args.pieces:
+        raise SystemExit("--baseline slope_curve_pw needs --pieces")
     if args.out:
         OUT = Path(args.out)
     if args.figure:
@@ -719,6 +790,9 @@ def main():
         z = w["pitch_sd_5m"] / 0.10
         blocks["steppy"] = z.fillna(z.median()).to_numpy()
         ARMS["terrain_curve"] = ("tcurve", None)
+    if args.pieces:                          # Comparison 1
+        blocks["pw_g"], blocks["pw_w"] = load_pieces(w, args.pieces)
+        ARMS["slope_curve_pw"] = ("pw", None)
     if "rough_stride" in rs_cols:            # STRIDE needs its roughness
         r = w["rough_stride"]
         blocks["stride_rgh"] = r.fillna(r.median()).to_numpy()
@@ -905,6 +979,7 @@ def main():
         .mean().round(4).to_dict("index") if len(by) else {},
         "remote_sensing_covariates": rs_cols,
         "slope_from": args.slope_from or "T1 (5 m)",
+        "baseline": BASELINE,
         "skill_ci": ci.round(3).to_dict("records")}
     (OUT / "summary.json").write_text(json.dumps(summary, indent=1))
     figure(met[~met.arm.str.endswith("+me")], by, splits)
@@ -922,7 +997,8 @@ def main():
     print(f"done in {(time.time() - t0) / 60:.1f} min")
 
 
-HIKE_ARMS = ["tobler", "campbell", "slope_curve", "lin_tags", "lin_rs",
+HIKE_ARMS = ["tobler", "campbell", "slope_curve", "slope_curve_pw",
+             "lin_tags", "lin_rs",
              "gbm_rs", "terrain_curve", "slope_curve+me", "lin_rs+me",
              "gbm_rs+me"]
 

@@ -17,6 +17,8 @@ T10=$(ls data/t2/terrain10m_*.parquet 2>/dev/null)  # t2_terrain_coarse.py (#131
 T30=$(ls data/t2/terrain30m_*.parquet 2>/dev/null)
 AC=$(ls data/t2/aspcurv5m_*.parquet 2>/dev/null)
 TC=$(ls data/t2/terraincop30_*.parquet 2>/dev/null)  # --source cop30 (#132)
+PC=$(ls data/t2/pieces5m_*.parquet 2>/dev/null)  # t2_pieces5m.py (Comparison 1)
+PW="--pieces $PC --baseline slope_curve_pw"
 TER="pitch_max pitch_sd relief_sd hidden_grade cross_slope"
 feat() { for c in $TER; do printf "%s_%s " $c $1; done; }
 LVR="wm adk catskills greenmtn shenandoah smokies pisgah frontrange wasatch cascades gorge olympic sangabriel tahoe"   # Bay Area dropped (#136)
@@ -89,6 +91,14 @@ case "$1" in
                  --slope-from slope_cop30 --out results/t3_harness_cop30 ;;
   cop30s5)    $H --covariates $TC --features $(feat cop30) \
                  --out results/t3_harness_cop30_slope5m ;;
+  # Comparison 1 (Danni, 18 Dec 2026): Table I's runs, every skill number
+  # against the slope curve applied to 5 m pieces (slope_curve_pw)
+  terrain15m_pw) $H --covariates $T5 $T1 $PW --out results/t3_harness_terrain15m_pw ;;
+  landcover_pw)  $H --covariates $LC $PW --out results/t3_harness_landcover_pw ;;
+  aef_pw)        $H --covariates $AE $PW --out results/t3_harness_aef_pw ;;
+  aefterrain_pw) $H --covariates $AE $T5 $PW --out results/t3_harness_aef_terrain_pw ;;
+  vegonly_pw)    $H --regions $LVR --covariates $LV $PW \
+                   --out results/t3_harness_veg15_lidarveg_pw ;;
   *) echo "unknown run $1"; exit 2 ;;
 esac >> "logs/refresh_harness_$1.log" 2>&1 \
   && say "done  harness $1" || { say "FAILED harness $1"; exit 1; }

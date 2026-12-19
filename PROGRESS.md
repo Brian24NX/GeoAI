@@ -41,6 +41,33 @@ km.
 
 ---
 
+## Sat 19 Dec 2026
+
+- **Comparison 1 (Danni's doc "IGARSS draft: positioning against Campbell
+  et al.", 18 Dec): a 5 m piecewise slope baseline.** Prof. Jacobs asked at
+  the 14 Dec talks for a comparison with the current state of the art.
+  New `t2_pieces5m.py` cuts each segment's path into 5 m pieces on the
+  same 5 m DEM (pieces for 100% of segments, median 10 per segment). New
+  harness arm `slope_curve_pw`: the refitted slope curve on every piece,
+  piece times summed, same spread model; pieces shifted so their mean
+  grade is T1's slope (r = 0.996 before the shift). `--baseline
+  slope_curve_pw` scores every arm against it. Cluster job 501376
+  re-ran Table I's five runs (`results/t3_harness_*_pw`, summary
+  `results/comparison1_pw.csv` from `t3_pw_summary.py`); the arms they
+  share with the v1.1 runs agree to 1e-11.
+- Result, unseen regions (CRPS skill vs the 5 m reference, 95% CI over
+  regions):
+  - The 5 m reference beats the 50 m slope curve by +0.85% [0.2, 1.3].
+  - **Terrain still wins:** +1.3% [0.4, 2.4] / +2.0% [0.8, 3.7] (was
+    +2.1 / +2.8 vs 50 m); above the reference in 13 / 14 of 16 regions,
+    above tags in 14 / 13. Terrain + emb. + tags +2.5 / +2.9.
+  - No longer above the reference: OSM tags (-0.0 / -0.6), Campbell 2022
+    (-0.8), refitted STRIDE (-0.6), Eq. (1) (-0.2), lidar vegetation
+    (14 regions). AlphaEarth embeddings +0.5 / +0.3, CIs cross 0.
+  - Whole hikes: median time error 13.7% (5 m) vs 13.5% (50 m), no gain.
+- Next: Comparison 2 (STRIDE with density + a fitted scale), then the
+  reframing around Campbell and STRIDE. Revised draft to Danni ~5 Jan.
+
 ## Sun 13 Dec 2026
 
 - Prompter for Monday's talk (MVRL Mentored Students Presentation, Mon 14 Dec,
